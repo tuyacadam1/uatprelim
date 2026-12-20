@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Instructor — Upload Editable PDF UAT</title>
+  <title>Instructor — Upload Auto-Editable PDF UAT</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="config.js"></script>
@@ -13,7 +13,7 @@
     <div class="inner">
       <div>
         <h1>Instructor PDF UAT Uploader</h1>
-        <p>Upload a student's PDF, click to place editable answer boxes, and save to Google Sheets/Drive.</p>
+        <p>Upload any PDF and it automatically becomes fillable — no manual box placement required.</p>
       </div>
       <a href="student.html" style="color:#93c5fd;font-size:0.86rem;font-weight:600;">Open Student View →</a>
     </div>
@@ -21,7 +21,7 @@
 
   <main class="wrap">
     <!-- Admin Key -->
-    <div class="card">
+    <div class="card no-print">
       <div class="row">
         <div class="col">
           <label for="adminKey">Admin Key (from <code>code.gs</code> Script Properties)</label>
@@ -32,16 +32,17 @@
       <div id="statusMsg"></div>
     </div>
 
-    <!-- Step 1: Upload PDF -->
-    <div class="card">
+    <!-- Step 1: Upload PDF (Auto-Editable) -->
+    <div class="card no-print">
       <h2>1. Upload Student UAT PDF</h2>
-      <div class="row">
+      <p class="muted">Automatically detects existing PDF form fields <strong>and</strong> placeholder blanks (<code>☐</code>, <code>Notes...</code>, <code>Enter...</code>, <code>Select...</code>, <code>mm/dd/yyyy</code>, <code>e.g.,...</code>, <code>Describe...</code>). You can also just click Save right away.</p>
+      <div class="row" style="margin-top:0.75rem;">
         <div class="col">
           <label for="formTitle">Form / Game Title</label>
           <input type="text" id="formTitle" placeholder="e.g., ClassQuest RPG UAT" />
         </div>
         <div class="col">
-          <label for="ownerStudentId">Game Owner Student ID (cannot answer own form)</label>
+          <label for="ownerStudentId">Game Owner Student ID (blocked from answering own form)</label>
           <input type="text" id="ownerStudentId" placeholder="e.g., 2026-001" />
         </div>
         <div class="col">
@@ -52,21 +53,18 @@
 
       <div id="editorWrap" class="hidden" style="margin-top:1rem;">
         <div class="pdf-toolbar">
-          <span class="muted" style="font-weight:700;">Add Editable Field:</span>
-          <button class="btn-ghost btn-sm" id="modeText" onclick="setMode('text')">+ Text Box (Click PDF)</button>
-          <button class="btn-ghost btn-sm" id="modeCheck" onclick="setMode('checkbox')">+ Checkbox (Click PDF)</button>
-          <button class="btn-ghost btn-sm" onclick="clearFields()">Clear Boxes</button>
-          <span class="muted" id="fieldCount">0 field(s) placed</span>
-          <button class="btn-success" style="margin-left:auto;" onclick="saveFormToSheet()">Save Editable PDF Form</button>
+          <span id="fieldCount" style="font-weight:700;font-size:0.86rem;color:#1e293b;">0 editable field(s) auto-detected</span>
+          <span class="muted">Double-click any box to remove it if not needed.</span>
+          <button class="btn-success" style="margin-left:auto;" onclick="saveFormToSheet()">Save Auto-Editable PDF</button>
         </div>
         <div class="pdf-stage" id="pdfStage"></div>
       </div>
     </div>
 
     <!-- Step 2: Saved Answers + Tamper Check -->
-    <div class="card">
+    <div class="card no-print">
       <h2>2. Saved Classmate Answers (with Tamper Check)</h2>
-      <p class="muted">Every submission has a server-side SHA-256 integrity hash. If anyone manually edits a row in Google Sheets, it will be flagged below.</p>
+      <p class="muted">Every submission has a server-side SHA-256 hash. Any manual edit in Google Sheets is flagged as <strong>TAMPERED</strong>.</p>
       <div class="table-wrap" style="margin-top:0.75rem;">
         <table>
           <thead>
@@ -86,16 +84,16 @@
       </div>
     </div>
 
-    <!-- Viewer Modal-like Card -->
+    <!-- Viewer / Print Filled PDF -->
     <div id="viewCard" class="card hidden">
-      <div class="row" style="justify-content:space-between;align-items:center;">
+      <div class="row no-print" style="justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
         <h2 id="viewTitle" style="margin:0;">Submission Preview</h2>
         <div style="display:flex;gap:0.5rem;">
           <button class="btn-primary btn-sm" onclick="window.print()">Print / Save as PDF</button>
           <button class="btn-ghost btn-sm" onclick="document.getElementById('viewCard').classList.add('hidden')">Close</button>
         </div>
       </div>
-      <div id="viewNotes" class="alert alert-info"></div>
+      <div id="viewNotes" class="alert alert-info no-print"></div>
       <div class="pdf-stage" id="viewStage"></div>
     </div>
   </main>
@@ -105,21 +103,24 @@
 
     let pdfBase64 = "";
     let fields = [];
-    let addMode = "text";
     let formsCache = [];
     let subsCache = [];
 
     document.getElementById("adminKey").value = localStorage.getItem("uat_admin_key") || "";
-    setMode("text");
-
-    function setMode(m) {
-      addMode = m;
-      document.getElementById("modeText").style.outline = m === "text" ? "2px solid #2563eb" : "none";
-      document.getElementById("modeCheck").style.outline = m === "checkbox" ? "2px solid #2563eb" : "none";
-    }
 
     function showMsg(cls, text) {
       document.getElementById("statusMsg").innerHTML = `<div class="alert ${cls}">${text}</div>`;
+    }
+
+    function classifyPlaceholder(str) {
+      const s = String(str || "").trim();
+      if (!s) return null;
+      if (/^[☐□Π◻▢]$/.test(s)) return { type: "checkbox", wPct: 2.2, hPct: 2.2 };
+      if (/^(mm\/dd\/yyyy?|Enter\b|e\.g\.,|Notes\.{2,}|Describe\b|Expected vs\.|Select\.{2,}|Printed Name|Sign or Type)/i.test(s)) {
+        const w = Math.min(24, Math.max(11, s.length * 0.72));
+        return { type: "text", wPct: w, hPct: 2.6, placeholder: s };
+      }
+      return null;
     }
 
     async function handlePdfSelect(e) {
@@ -128,18 +129,95 @@
       if (!document.getElementById("formTitle").value.trim()) {
         document.getElementById("formTitle").value = file.name.replace(/\.pdf$/i, "");
       }
+      showMsg("alert-info", "Scanning PDF and automatically creating editable fields...");
       const buf = await file.arrayBuffer();
       const bytes = new Uint8Array(buf);
       let bin = "";
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
       pdfBase64 = btoa(bin);
       fields = [];
-      updateFieldCount();
-      await renderEditablePdf(bytes, document.getElementById("pdfStage"), true, null);
+
+      await renderAndAutoDetect(bytes, document.getElementById("pdfStage"));
       document.getElementById("editorWrap").classList.remove("hidden");
+      showMsg("alert-ok", `Ready! Automatically created <strong>${fields.length}</strong> editable field(s).`);
     }
 
-    async function renderEditablePdf(pdfBytes, stage, isBuilder, answers) {
+    async function renderAndAutoDetect(pdfBytes, stage) {
+      stage.innerHTML = "";
+      const pdf = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
+      const scale = 1.25;
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const viewport = page.getViewport({ scale });
+        const wrap = document.createElement("div");
+        wrap.className = "pdf-page-wrap";
+        wrap.style.width = viewport.width + "px";
+        wrap.style.height = viewport.height + "px";
+
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        wrap.appendChild(canvas);
+
+        // 1) Native AcroForm fields (if the PDF already has fillable boxes)
+        const annots = await page.getAnnotations();
+        let nativeCount = 0;
+        annots.forEach((a, idx) => {
+          if (a.subtype !== "Widget") return;
+          nativeCount++;
+          const rect = viewport.convertToViewportRectangle(a.rect);
+          const left = Math.min(rect[0], rect[2]);
+          const top = Math.min(rect[1], rect[3]);
+          const width = Math.abs(rect[2] - rect[0]);
+          const height = Math.abs(rect[3] - rect[1]);
+          const isCheck = a.checkBox || a.fieldType === "Btn";
+          const f = {
+            id: `p${p}_native_${idx}`,
+            page: p,
+            type: isCheck ? "checkbox" : "text",
+            x: (left / viewport.width) * 100,
+            y: (top / viewport.height) * 100,
+            w: (width / viewport.width) * 100,
+            h: (height / viewport.height) * 100,
+            placeholder: a.fieldName || ""
+          };
+          fields.push(f);
+          mountField(wrap, f, true, null);
+        });
+
+        // 2) Auto-detect placeholders & checkboxes on flat PDFs
+        if (nativeCount === 0) {
+          const textContent = await page.getTextContent();
+          textContent.items.forEach((item, idx) => {
+            const match = classifyPlaceholder(item.str);
+            if (!match) return;
+            const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
+            const itemH = Math.max(14, item.height * scale || 14);
+            const leftPct = (tx[4] / viewport.width) * 100;
+            const topPct = ((tx[5] - itemH) / viewport.height) * 100;
+            const f = {
+              id: `p${p}_auto_${idx}`,
+              page: p,
+              type: match.type,
+              x: Math.max(0, leftPct - 0.3),
+              y: Math.max(0, topPct),
+              w: match.wPct,
+              h: match.hPct,
+              placeholder: match.placeholder || ""
+            };
+            fields.push(f);
+            mountField(wrap, f, true, null);
+          });
+        }
+
+        stage.appendChild(wrap);
+      }
+      updateFieldCount();
+    }
+
+    async function renderStaticWithAnswers(pdfBytes, stage, savedFields, answers) {
       stage.innerHTML = "";
       const pdf = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
       for (let p = 1; p <= pdf.numPages; p++) {
@@ -149,7 +227,6 @@
         wrap.className = "pdf-page-wrap";
         wrap.style.width = viewport.width + "px";
         wrap.style.height = viewport.height + "px";
-        wrap.dataset.page = p;
 
         const canvas = document.createElement("canvas");
         canvas.width = viewport.width;
@@ -157,29 +234,7 @@
         await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
         wrap.appendChild(canvas);
 
-        if (isBuilder) {
-          wrap.addEventListener("click", (ev) => {
-            if (ev.target !== canvas) return;
-            const rect = wrap.getBoundingClientRect();
-            const xPct = ((ev.clientX - rect.left) / rect.width) * 100;
-            const yPct = ((ev.clientY - rect.top) / rect.height) * 100;
-            const id = "fld_" + Date.now() + "_" + Math.floor(Math.random() * 1000);
-            const f = {
-              id,
-              page: p,
-              type: addMode,
-              x: xPct,
-              y: yPct,
-              w: addMode === "text" ? 22 : 3,
-              h: addMode === "text" ? 3.2 : 3
-            };
-            fields.push(f);
-            mountField(wrap, f, true, null);
-            updateFieldCount();
-          });
-        } else {
-          fields.filter(f => f.page === p).forEach(f => mountField(wrap, f, false, answers));
-        }
+        savedFields.filter(f => f.page === p).forEach(f => mountField(wrap, f, false, answers));
         stage.appendChild(wrap);
       }
     }
@@ -202,7 +257,7 @@
         el.style.top = f.y + "%";
         el.style.width = f.w + "%";
         el.style.height = f.h + "%";
-        el.placeholder = isBuilder ? "Answer box" : "";
+        el.placeholder = f.placeholder || "";
         if (answers && answers[f.id] !== undefined) el.value = answers[f.id];
         if (!isBuilder) el.readOnly = true;
       }
@@ -217,14 +272,8 @@
       wrap.appendChild(el);
     }
 
-    function clearFields() {
-      fields = [];
-      document.querySelectorAll("#pdfStage .pdf-field").forEach(e => e.remove());
-      updateFieldCount();
-    }
-
     function updateFieldCount() {
-      document.getElementById("fieldCount").textContent = fields.length + " field(s) placed";
+      document.getElementById("fieldCount").textContent = fields.length + " editable field(s) auto-detected";
     }
 
     async function saveFormToSheet() {
@@ -236,7 +285,7 @@
       if (!title || !ownerStudentId || !pdfBase64) return showMsg("alert-err", "Fill title, Owner Student ID, and choose a PDF.");
 
       localStorage.setItem("uat_admin_key", adminKey);
-      showMsg("alert-info", "Uploading PDF to Google Drive & saving form...");
+      showMsg("alert-info", "Saving PDF & editable fields to Google Drive/Sheets...");
       try {
         const res = await fetch(UAT_API_URL, {
           method: "POST",
@@ -244,7 +293,7 @@
         });
         const data = await res.json();
         if (!data.ok) return showMsg("alert-err", data.error);
-        showMsg("alert-ok", `Saved! Form ID: <strong>${data.formId}</strong> (Owner ${data.ownerStudentId} is blocked from answering their own form).`);
+        showMsg("alert-ok", `Saved! Form ID: <strong>${data.formId}</strong> (${data.autoFieldCount} editable fields ready for students).`);
         loadAdminData();
       } catch (err) {
         showMsg("alert-err", "Upload failed: " + err.message);
@@ -299,7 +348,7 @@
     async function viewSubmission(idx) {
       const s = subsCache[idx];
       const adminKey = document.getElementById("adminKey").value.trim();
-      showMsg("alert-info", "Loading PDF and student answers...");
+      showMsg("alert-info", "Loading filled PDF...");
       const res = await fetch(UAT_API_URL, {
         method: "POST",
         body: JSON.stringify({ action: "adminOpenForm", adminKey, formId: s.formId })
@@ -307,7 +356,6 @@
       const data = await res.json();
       if (!data.ok) return showMsg("alert-err", data.error);
 
-      fields = data.form.fields || [];
       const raw = atob(data.form.pdfBase64);
       const bytes = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -315,7 +363,7 @@
       document.getElementById("viewTitle").textContent = `${data.form.title} — Answered by ${s.testerStudentId}`;
       document.getElementById("viewNotes").textContent = s.notes ? ("Student Notes: " + s.notes) : "No extra notes submitted.";
       document.getElementById("viewCard").classList.remove("hidden");
-      await renderEditablePdf(bytes, document.getElementById("viewStage"), false, s.answers);
+      await renderStaticWithAnswers(bytes, document.getElementById("viewStage"), data.form.fields || [], s.answers);
       document.getElementById("viewCard").scrollIntoView({ behavior: "smooth" });
     }
   </script>
