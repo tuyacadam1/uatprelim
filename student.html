@@ -13,13 +13,12 @@
     <div class="inner">
       <div>
         <h1>Student UAT Portal</h1>
-        <p>Enter your Student ID to view and answer your classmates' forms.</p>
+        <p>Enter your Student ID to fill in your classmates' editable PDF forms.</p>
       </div>
     </div>
   </header>
 
   <main class="wrap">
-    <!-- Step 1: Just enter Student ID -->
     <div id="loginCard" class="card">
       <h2>Enter Your Student ID</h2>
       <div class="row">
@@ -31,7 +30,6 @@
       <div id="msg"></div>
     </div>
 
-    <!-- Step 2: List of Classmates' Forms -->
     <div id="listCard" class="card hidden">
       <div class="row" style="justify-content:space-between;align-items:center;">
         <h2 style="margin:0;">Forms for <span id="activeStudentLabel"></span></h2>
@@ -40,10 +38,12 @@
       <div id="formsList"></div>
     </div>
 
-    <!-- Step 3: Editable PDF Form -->
     <div id="pdfCard" class="card hidden">
-      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
-        <h2 id="pdfTitle" style="margin:0;">Fill Out Form</h2>
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+        <div>
+          <h2 id="pdfTitle" style="margin:0;">Fill Out Form</h2>
+          <span class="muted">Type directly in the highlighted boxes. Tip: click any blank spot on the PDF to add an extra text box.</span>
+        </div>
         <button class="btn-ghost btn-sm" onclick="backToList()">← Back to List</button>
       </div>
       <div class="pdf-stage" id="studentStage"></div>
@@ -120,7 +120,7 @@
     async function openForm(formId) {
       document.getElementById("listCard").classList.add("hidden");
       document.getElementById("pdfCard").classList.remove("hidden");
-      document.getElementById("studentStage").innerHTML = `<p style="color:#fff;">Loading PDF...</p>`;
+      document.getElementById("studentStage").innerHTML = `<p style="color:#fff;">Loading editable PDF...</p>`;
       document.getElementById("submitMsg").innerHTML = "";
       document.getElementById("extraNotes").value = "";
 
@@ -171,10 +171,28 @@
             el.style.top = f.y + "%";
             el.style.width = f.w + "%";
             el.style.height = f.h + "%";
+            el.placeholder = f.placeholder || "";
           }
           el.dataset.fid = f.id;
           wrap.appendChild(el);
         });
+
+        // Fallback: click any blank spot to type directly
+        wrap.addEventListener("click", (ev) => {
+          if (ev.target !== canvas) return;
+          const rect = wrap.getBoundingClientRect();
+          const el = document.createElement("input");
+          el.type = "text";
+          el.className = "pdf-field pdf-field-student";
+          el.style.left = (((ev.clientX - rect.left) / rect.width) * 100) + "%";
+          el.style.top = (((ev.clientY - rect.top) / rect.height) * 100) + "%";
+          el.style.width = "18%";
+          el.style.height = "2.6%";
+          el.dataset.fid = `p${p}_extra_${Date.now()}`;
+          wrap.appendChild(el);
+          el.focus();
+        });
+
         stage.appendChild(wrap);
       }
     }
