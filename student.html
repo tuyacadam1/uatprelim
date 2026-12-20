@@ -3,361 +3,228 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Student UAT Form — ClassQuest RPG</title>
+  <title>Student UAT — Enter ID & Answer Classmates</title>
   <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="config.js"></script>
 </head>
 <body>
   <header>
-    <div class="header-inner">
+    <div class="inner">
       <div>
-        <h1 id="headerTitle">User Acceptance Testing (UAT) Form</h1>
-        <p id="headerSub">Verify your Student ID to unlock your assigned test sheet.</p>
+        <h1>Student UAT Portal</h1>
+        <p>Enter your Student ID to view and answer your classmates' forms.</p>
       </div>
-      <span class="badge badge-info">Student Tester View</span>
     </div>
   </header>
 
-  <main class="container">
-    <!-- STEP 1: STUDENT VERIFICATION -->
-    <section id="verifyCard" class="card">
-      <h2>Step 1: Student ID Verification</h2>
-      <p class="subtitle">Only assigned students can answer. Duplicate submissions and self-testing (answering your own game) are automatically blocked by the server.</p>
-
-      <div id="verifyAlert"></div>
-
-      <div class="grid-3">
-        <div>
-          <label for="apiUrl">Backend API URL</label>
-          <input type="url" id="apiUrl" placeholder="Auto-filled from link" />
+  <main class="wrap">
+    <!-- Step 1: Just enter Student ID -->
+    <div id="loginCard" class="card">
+      <h2>Enter Your Student ID</h2>
+      <div class="row">
+        <div class="col">
+          <input type="text" id="studentIdInput" placeholder="e.g., 2026-002" onkeydown="if(event.key==='Enter') loadMyList()" />
         </div>
-        <div>
-          <label for="formIdInput">UAT Form ID</label>
-          <input type="text" id="formIdInput" placeholder="e.g., UAT-173..." />
-        </div>
-        <div>
-          <label for="studentIdInput">Your Student ID</label>
-          <input type="text" id="studentIdInput" placeholder="e.g., 2026-002" />
-        </div>
+        <button class="btn-primary" onclick="loadMyList()">Show Classmates' Forms</button>
       </div>
+      <div id="msg"></div>
+    </div>
 
-      <div class="actions">
-        <button class="btn btn-primary" id="verifyBtn" onclick="verifyStudent()">Verify &amp; Load UAT Form</button>
+    <!-- Step 2: List of Classmates' Forms -->
+    <div id="listCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;align-items:center;">
+        <h2 style="margin:0;">Forms for <span id="activeStudentLabel"></span></h2>
+        <button class="btn-ghost btn-sm" onclick="logout()">Switch Student ID</button>
       </div>
-    </section>
+      <div id="formsList"></div>
+    </div>
 
-    <!-- STEP 2: FULL UAT FORM -->
-    <form id="uatForm" class="hidden" onsubmit="submitUAT(event)">
-      <!-- Section 1 -->
-      <div class="card">
-        <h2>1. Project &amp; Session Identification</h2>
-        <p class="subtitle">Target Application: <a id="targetAppLink" href="#" target="_blank" rel="noopener">Open App</a></p>
-        <div class="grid-3">
-          <div>
-            <label for="testerIdLocked">Verified Student ID (Locked)</label>
-            <input type="text" id="testerIdLocked" readonly style="background:#f1f5f9;font-weight:700;" />
-          </div>
-          <div>
-            <label for="testerName">Tester Full Name *</label>
-            <input type="text" id="testerName" required placeholder="Enter Full Name" />
-          </div>
-          <div>
-            <label for="testDate">Test Date *</label>
-            <input type="date" id="testDate" required />
-          </div>
-          <div>
-            <label for="buildVersion">Build / Version</label>
-            <input type="text" id="buildVersion" placeholder="Enter Build / Commit ID" />
-          </div>
-          <div>
-            <label for="deviceBrowser">Device &amp; Browser *</label>
-            <input type="text" id="deviceBrowser" required placeholder="e.g., Desktop Chrome" />
-          </div>
-          <div>
-            <label for="networkCondition">Network Condition *</label>
-            <input type="text" id="networkCondition" required placeholder="e.g., Wi-Fi / Mobile Data" />
-          </div>
-          <div>
-            <label for="syncAudioState">Sync &amp; Audio State</label>
-            <input type="text" id="syncAudioState" placeholder="e.g., Sync Active / BGM ON" />
-          </div>
-        </div>
+    <!-- Step 3: Editable PDF Form -->
+    <div id="pdfCard" class="card hidden">
+      <div class="row" style="justify-content:space-between;align-items:center;margin-bottom:0.65rem;">
+        <h2 id="pdfTitle" style="margin:0;">Fill Out Form</h2>
+        <button class="btn-ghost btn-sm" onclick="backToList()">← Back to List</button>
       </div>
-
-      <!-- Section 2 -->
-      <div class="card">
-        <h2>2. Functional Test Cases</h2>
-        <p class="subtitle">Execute each test scenario against the live application and mark Pass or Fail. Record any sync errors, discrepancies, or UI defects in the notes column.</p>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:85px;">ID</th>
-                <th style="width:190px;">Game Module</th>
-                <th>Expected Behavior / Acceptance Criteria</th>
-                <th style="width:130px;">Outcome *</th>
-                <th style="width:220px;">Notes</th>
-              </tr>
-            </thead>
-            <tbody id="studentTcBody"></tbody>
-          </table>
-        </div>
+      <div class="pdf-stage" id="studentStage"></div>
+      <div style="margin-top:1rem;">
+        <label for="extraNotes">Additional Notes / Overall Feedback (optional)</label>
+        <textarea id="extraNotes" placeholder="Write any bugs, suggestions, or overall comments..."></textarea>
       </div>
-
-      <!-- Section 3 -->
-      <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:0.5rem;">
-          <div>
-            <h2 style="margin-bottom:0.2rem;">3. Defect &amp; Issue Log</h2>
-            <p class="subtitle" style="margin-bottom:0;">Log failed test cases, visual defects, or balance/usability issues discovered during testing.</p>
-          </div>
-          <button type="button" class="btn btn-secondary btn-sm" onclick="addDefectRow()">+ Add Defect Row</button>
-        </div>
-        <div class="table-wrap mt-2">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:110px;">Ref ID</th>
-                <th style="width:150px;">Severity</th>
-                <th>Issue Description &amp; Steps to Reproduce</th>
-                <th>Expected vs. Actual Result</th>
-                <th style="width:60px;">Del</th>
-              </tr>
-            </thead>
-            <tbody id="defectBody"></tbody>
-          </table>
-        </div>
+      <div id="submitMsg"></div>
+      <div style="margin-top:0.85rem;">
+        <button class="btn-success" id="submitBtn" onclick="submitForm()">Submit Answers</button>
       </div>
-
-      <!-- Section 4 -->
-      <div class="card">
-        <h2>4. Overall Usability &amp; Player Experience Feedback</h2>
-        <div class="grid-3">
-          <div>
-            <label for="fbOnboarding">Onboarding &amp; Clarity</label>
-            <textarea id="fbOnboarding" placeholder="Are rules, controls, and goals intuitive?"></textarea>
-          </div>
-          <div>
-            <label for="fbPacing">Pacing &amp; Game Balance</label>
-            <textarea id="fbPacing" placeholder="Is difficulty fair and progression rewarding?"></textarea>
-          </div>
-          <div>
-            <label for="fbPerformance">Performance &amp; Responsiveness</label>
-            <textarea id="fbPerformance" placeholder="Are transitions, API calls, and inputs fast?"></textarea>
-          </div>
-        </div>
-      </div>
-
-      <!-- Section 5 -->
-      <div class="card">
-        <h2>5. Formal Acceptance Decision &amp; Sign-Off</h2>
-        <p class="subtitle">By signing below, you confirm that the test scenarios listed above were executed honestly and reflect the current build quality.</p>
-
-        <div class="grid-2">
-          <div>
-            <label for="acceptanceStatus">Acceptance Status *</label>
-            <select id="acceptanceStatus" required>
-              <option value="">Select Decision...</option>
-              <option value="Approved for Release">Approved for Release — All critical &amp; major test cases passed</option>
-              <option value="Conditionally Approved">Conditionally Approved — Minor defects logged; fix next patch</option>
-              <option value="Rejected / Re-Test Required">Rejected / Re-Test Required — Critical/blocking defects found</option>
-            </select>
-          </div>
-          <div>
-            <label for="testerSignature">Student Tester Signature (Type Full Name) *</label>
-            <input type="text" id="testerSignature" required placeholder="Sign by typing your full name" />
-          </div>
-        </div>
-
-        <div id="submitAlert" class="mt-2"></div>
-
-        <div class="actions">
-          <button type="submit" class="btn btn-success" id="submitBtn">Submit Official UAT Form</button>
-        </div>
-      </div>
-    </form>
-
-    <!-- STEP 3: SUCCESS RECEIPT -->
-    <section id="receiptCard" class="card hidden">
-      <h2>UAT Submission Recorded!</h2>
-      <div id="receiptContent" class="alert alert-success mt-2"></div>
-      <p class="muted">You may now close this tab. Your Student ID is locked from submitting this form a second time.</p>
-    </section>
+    </div>
   </main>
 
   <script>
-    let activeForm = null;
-    let verifiedStudentId = "";
+    pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    // Auto-fill from URL query parameters (?formId=...&api=...)
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("api")) document.getElementById("apiUrl").value = params.get("api");
-    if (params.get("formId")) document.getElementById("formIdInput").value = params.get("formId");
-    document.getElementById("testDate").valueAsDate = new Date();
+    let studentId = "";
+    let currentForm = null;
 
-    async function verifyStudent() {
-      const api = document.getElementById("apiUrl").value.trim();
-      const formId = document.getElementById("formIdInput").value.trim();
-      const studentId = document.getElementById("studentIdInput").value.trim().toUpperCase();
+    function msg(id, cls, text) {
+      document.getElementById(id).innerHTML = `<div class="alert ${cls}">${text}</div>`;
+    }
 
-      if (!api || !formId || !studentId) {
-        return showAlert("verifyAlert", "alert-error", "Please enter the Backend URL, Form ID, and your Student ID.");
+    async function loadMyList() {
+      studentId = document.getElementById("studentIdInput").value.trim().toUpperCase();
+      if (!studentId) return msg("msg", "alert-err", "Please enter your Student ID.");
+      if (!UAT_API_URL || UAT_API_URL.includes("PASTE_YOUR")) {
+        return msg("msg", "alert-err", "Instructor has not configured UAT_API_URL in config.js yet.");
       }
 
-      const btn = document.getElementById("verifyBtn");
-      btn.disabled = true;
-      btn.textContent = "Verifying...";
-
+      msg("msg", "alert-info", "Loading your classmates' forms...");
       try {
-        const res = await fetch(`${api}?action=getForm&formId=${encodeURIComponent(formId)}&studentId=${encodeURIComponent(studentId)}`);
+        const res = await fetch(`${UAT_API_URL}?action=listForStudent&studentId=${encodeURIComponent(studentId)}`);
         const data = await res.json();
-        if (!data.ok) {
-          showAlert("verifyAlert", "alert-error", escapeHtml(data.error));
+        if (!data.ok) return msg("msg", "alert-err", data.error);
+
+        document.getElementById("loginCard").classList.add("hidden");
+        document.getElementById("listCard").classList.remove("hidden");
+        document.getElementById("activeStudentLabel").textContent = studentId;
+
+        const container = document.getElementById("formsList");
+        container.innerHTML = "";
+        if (!data.forms.length) {
+          container.innerHTML = `<p class="muted">No forms uploaded yet.</p>`;
           return;
         }
 
-        activeForm = data.form;
-        verifiedStudentId = studentId;
-        renderLoadedForm();
+        data.forms.forEach(f => {
+          const div = document.createElement("div");
+          div.className = "form-list-item";
+          let actionHtml = "";
+          if (f.isOwn) {
+            actionHtml = `<span class="badge badge-own">Your Own Game (Blocked)</span>`;
+          } else if (f.alreadyAnswered) {
+            actionHtml = `<span class="badge badge-done">Already Answered</span>`;
+          } else {
+            actionHtml = `<button class="btn-primary btn-sm" onclick="openForm('${f.formId}')">Answer Form</button>`;
+          }
+          div.innerHTML = `
+            <div>
+              <strong>${escapeHtml(f.title)}</strong><br>
+              <span class="muted">Owner ID: ${escapeHtml(f.ownerStudentId)}</span>
+            </div>
+            <div>${actionHtml}</div>
+          `;
+          container.appendChild(div);
+        });
       } catch (err) {
-        showAlert("verifyAlert", "alert-error", "Verification failed: " + err.message);
-      } finally {
-        btn.disabled = false;
-        btn.textContent = "Verify & Load UAT Form";
+        msg("msg", "alert-err", "Error: " + err.message);
       }
     }
 
-    function renderLoadedForm() {
-      document.getElementById("verifyCard").classList.add("hidden");
-      document.getElementById("uatForm").classList.remove("hidden");
-      document.getElementById("headerTitle").textContent = activeForm.title;
-      document.getElementById("headerSub").textContent = "Form ID: " + activeForm.formId + " | Tester: " + verifiedStudentId;
-      document.getElementById("testerIdLocked").value = verifiedStudentId;
+    async function openForm(formId) {
+      document.getElementById("listCard").classList.add("hidden");
+      document.getElementById("pdfCard").classList.remove("hidden");
+      document.getElementById("studentStage").innerHTML = `<p style="color:#fff;">Loading PDF...</p>`;
+      document.getElementById("submitMsg").innerHTML = "";
+      document.getElementById("extraNotes").value = "";
 
-      const link = document.getElementById("targetAppLink");
-      link.href = activeForm.appUrl || "#";
-      link.textContent = activeForm.appUrl || "N/A";
+      const res = await fetch(`${UAT_API_URL}?action=openForm&formId=${encodeURIComponent(formId)}&studentId=${encodeURIComponent(studentId)}`);
+      const data = await res.json();
+      if (!data.ok) {
+        msg("submitMsg", "alert-err", data.error);
+        document.getElementById("studentStage").innerHTML = "";
+        return;
+      }
 
-      const tbody = document.getElementById("studentTcBody");
-      tbody.innerHTML = "";
-      activeForm.testCases.forEach((tc, idx) => {
-        const tr = document.createElement("tr");
-        tr.innerHTML = `
-          <td><strong>${escapeHtml(tc.id)}</strong></td>
-          <td>${escapeHtml(tc.module)}</td>
-          <td>${escapeHtml(tc.criteria)}</td>
-          <td>
-            <div class="radio-group">
-              <label class="radio-pill"><input type="radio" name="tc_${idx}" value="Pass" required /> Pass</label>
-              <label class="radio-pill"><input type="radio" name="tc_${idx}" value="Fail" required /> Fail</label>
-            </div>
-          </td>
-          <td><textarea id="note_${idx}" placeholder="Notes..."></textarea></td>
-        `;
-        tbody.appendChild(tr);
-      });
+      currentForm = data.form;
+      document.getElementById("pdfTitle").textContent = currentForm.title;
+      const raw = atob(currentForm.pdfBase64);
+      const bytes = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
 
-      addDefectRow();
+      const stage = document.getElementById("studentStage");
+      stage.innerHTML = "";
+      const pdf = await pdfjsLib.getDocument({ data: bytes }).promise;
+      for (let p = 1; p <= pdf.numPages; p++) {
+        const page = await pdf.getPage(p);
+        const viewport = page.getViewport({ scale: 1.25 });
+        const wrap = document.createElement("div");
+        wrap.className = "pdf-page-wrap";
+        wrap.style.width = viewport.width + "px";
+        wrap.style.height = viewport.height + "px";
+
+        const canvas = document.createElement("canvas");
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
+        wrap.appendChild(canvas);
+
+        (currentForm.fields || []).filter(f => f.page === p).forEach(f => {
+          let el;
+          if (f.type === "checkbox") {
+            el = document.createElement("input");
+            el.type = "checkbox";
+            el.className = "pdf-field pdf-check pdf-field-student";
+            el.style.left = f.x + "%";
+            el.style.top = f.y + "%";
+          } else {
+            el = document.createElement("input");
+            el.type = "text";
+            el.className = "pdf-field pdf-field-student";
+            el.style.left = f.x + "%";
+            el.style.top = f.y + "%";
+            el.style.width = f.w + "%";
+            el.style.height = f.h + "%";
+          }
+          el.dataset.fid = f.id;
+          wrap.appendChild(el);
+        });
+        stage.appendChild(wrap);
+      }
     }
 
-    function addDefectRow() {
-      const tbody = document.getElementById("defectBody");
-      const tr = document.createElement("tr");
-      tr.innerHTML = `
-        <td><input type="text" class="def-ref" placeholder="UAT-01" /></td>
-        <td>
-          <select class="def-sev">
-            <option value="Minor">Minor</option>
-            <option value="Major">Major</option>
-            <option value="Critical">Critical</option>
-            <option value="Enhancement">Enhancement</option>
-          </select>
-        </td>
-        <td><textarea class="def-desc" placeholder="Describe issue and steps to reproduce..."></textarea></td>
-        <td><textarea class="def-exp" placeholder="Expected vs. Actual result..."></textarea></td>
-        <td style="text-align:center;"><button type="button" class="btn btn-danger btn-sm" onclick="this.closest('tr').remove()">✕</button></td>
-      `;
-      tbody.appendChild(tr);
-    }
-
-    async function submitUAT(e) {
-      e.preventDefault();
-      if (!activeForm) return;
-
-      const api = document.getElementById("apiUrl").value.trim();
-      const results = activeForm.testCases.map((tc, idx) => {
-        const checked = document.querySelector(`input[name="tc_${idx}"]:checked`);
-        return {
-          id: tc.id,
-          module: tc.module,
-          status: checked ? checked.value : "",
-          notes: document.getElementById(`note_${idx}`).value.trim()
-        };
+    async function submitForm() {
+      if (!currentForm) return;
+      const answers = {};
+      document.querySelectorAll("#studentStage .pdf-field").forEach(el => {
+        answers[el.dataset.fid] = el.type === "checkbox" ? el.checked : el.value.trim();
       });
-
-      const defects = [];
-      document.querySelectorAll("#defectBody tr").forEach(tr => {
-        const refId = tr.querySelector(".def-ref").value.trim();
-        const severity = tr.querySelector(".def-sev").value;
-        const description = tr.querySelector(".def-desc").value.trim();
-        const expectedVsActual = tr.querySelector(".def-exp").value.trim();
-        if (refId || description || expectedVsActual) {
-          defects.push({ refId, severity, description, expectedVsActual });
-        }
-      });
-
-      const payload = {
-        action: "submitUAT",
-        formId: activeForm.formId,
-        testerId: verifiedStudentId,
-        testerName: document.getElementById("testerName").value.trim(),
-        testDate: document.getElementById("testDate").value,
-        buildVersion: document.getElementById("buildVersion").value.trim(),
-        deviceBrowser: document.getElementById("deviceBrowser").value.trim(),
-        networkCondition: document.getElementById("networkCondition").value.trim(),
-        syncAudioState: document.getElementById("syncAudioState").value.trim(),
-        results,
-        defects,
-        feedback: {
-          onboarding: document.getElementById("fbOnboarding").value.trim(),
-          pacing: document.getElementById("fbPacing").value.trim(),
-          performance: document.getElementById("fbPerformance").value.trim()
-        },
-        acceptanceStatus: document.getElementById("acceptanceStatus").value,
-        signOff: {
-          testerSignature: document.getElementById("testerSignature").value.trim(),
-          date: document.getElementById("testDate").value
-        }
-      };
 
       const btn = document.getElementById("submitBtn");
       btn.disabled = true;
       btn.textContent = "Submitting...";
-
       try {
-        const res = await fetch(api, { method: "POST", body: JSON.stringify(payload) });
+        const res = await fetch(UAT_API_URL, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "submitAnswers",
+            formId: currentForm.formId,
+            testerStudentId: studentId,
+            answers,
+            notes: document.getElementById("extraNotes").value.trim()
+          })
+        });
         const data = await res.json();
-        if (!data.ok) {
-          showAlert("submitAlert", "alert-error", escapeHtml(data.error));
-          return;
-        }
-
-        document.getElementById("uatForm").classList.add("hidden");
-        document.getElementById("receiptCard").classList.remove("hidden");
-        document.getElementById("receiptContent").innerHTML = `
-          <strong>Submission ID:</strong> ${escapeHtml(data.submissionId)}<br>
-          <strong>Student ID:</strong> ${escapeHtml(verifiedStudentId)}<br>
-          <strong>Summary:</strong> ${data.passCount} Passed, ${data.failCount} Failed, ${data.defectCount} Defect(s) logged.
-        `;
+        if (!data.ok) return msg("submitMsg", "alert-err", data.error);
+        alert("Submitted! Receipt ID: " + data.submissionId);
+        backToList();
+        loadMyList();
       } catch (err) {
-        showAlert("submitAlert", "alert-error", "Submission failed: " + err.message);
+        msg("submitMsg", "alert-err", "Error: " + err.message);
       } finally {
         btn.disabled = false;
-        btn.textContent = "Submit Official UAT Form";
+        btn.textContent = "Submit Answers";
       }
     }
 
-    function showAlert(id, cls, html) {
-      document.getElementById(id).innerHTML = `<div class="alert ${cls}">${html}</div>`;
+    function backToList() {
+      document.getElementById("pdfCard").classList.add("hidden");
+      document.getElementById("listCard").classList.remove("hidden");
+      currentForm = null;
+    }
+
+    function logout() {
+      document.getElementById("listCard").classList.add("hidden");
+      document.getElementById("pdfCard").classList.add("hidden");
+      document.getElementById("loginCard").classList.remove("hidden");
+      document.getElementById("studentIdInput").value = "";
+      document.getElementById("msg").innerHTML = "";
     }
 
     function escapeHtml(s) {
