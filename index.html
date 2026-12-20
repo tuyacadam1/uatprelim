@@ -187,30 +187,27 @@
           mountField(wrap, f, true, null);
         });
 
-        // 2) Auto-detect placeholders & checkboxes on flat PDFs
-        if (nativeCount === 0) {
-          const textContent = await page.getTextContent();
-          textContent.items.forEach((item, idx) => {
-            const match = classifyPlaceholder(item.str);
-            if (!match) return;
-            const tx = pdfjsLib.Util.transform(viewport.transform, item.transform);
-            const itemH = Math.max(14, item.height * scale || 14);
-            const leftPct = (tx[4] / viewport.width) * 100;
-            const topPct = ((tx[5] - itemH) / viewport.height) * 100;
-            const f = {
-              id: `p${p}_auto_${idx}`,
-              page: p,
-              type: match.type,
-              x: Math.max(0, leftPct - 0.3),
-              y: Math.max(0, topPct),
-              w: match.wPct,
-              h: match.hPct,
-              placeholder: match.placeholder || ""
-            };
-            fields.push(f);
-            mountField(wrap, f, true, null);
-          });
-        }
+        // Keep flat PDF clean — click anywhere on the PDF to add a text box if needed
+if (nativeCount === 0) {
+  wrap.style.cursor = "text";
+  wrap.addEventListener("click", (ev) => {
+    if (ev.target !== canvas) return;
+    const rect = wrap.getBoundingClientRect();
+    const f = {
+      id: `p${p}_f_${Date.now()}`,
+      page: p,
+      type: "text",
+      x: ((ev.clientX - rect.left) / rect.width) * 100,
+      y: ((ev.clientY - rect.top) / rect.height) * 100,
+      w: 18,
+      h: 2.6,
+      placeholder: ""
+    };
+    fields.push(f);
+    mountField(wrap, f, true, null);
+    updateFieldCount();
+  });
+}
 
         stage.appendChild(wrap);
       }
