@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Instructor — Upload Auto-Editable PDF UAT</title>
+  <title>Instructor — Convert UAT PDF to Clean HTML Form</title>
   <link rel="stylesheet" href="styles.css" />
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="config.js"></script>
@@ -12,10 +12,10 @@
   <header>
     <div class="inner">
       <div>
-        <h1>Instructor PDF UAT Uploader</h1>
-        <p>Upload any PDF and it automatically becomes fillable — no manual box placement required.</p>
+        <h1>Instructor UAT Portal</h1>
+        <p>Upload a student's PDF to convert it into a clean, editable HTML form — no overlapping boxes.</p>
       </div>
-      <a href="student.html" style="color:#93c5fd;font-size:0.86rem;font-weight:600;">Open Student View →</a>
+      <a href="student.html">Open Student View →</a>
     </div>
   </header>
 
@@ -32,32 +32,49 @@
       <div id="statusMsg"></div>
     </div>
 
-    <!-- Step 1: Upload PDF (Auto-Editable) -->
+    <!-- Step 1: Upload PDF -> Extract into clean HTML table -->
     <div class="card no-print">
-      <h2>1. Upload Student UAT PDF</h2>
-      <p class="muted">Automatically detects existing PDF form fields <strong>and</strong> placeholder blanks (<code>☐</code>, <code>Notes...</code>, <code>Enter...</code>, <code>Select...</code>, <code>mm/dd/yyyy</code>, <code>e.g.,...</code>, <code>Describe...</code>). You can also just click Save right away.</p>
-      <div class="row" style="margin-top:0.75rem;">
-        <div class="col">
+      <h2>1. Upload UAT PDF (Converts to Clean Form)</h2>
+      <div class="grid-3" style="margin-top:0.5rem;">
+        <div>
           <label for="formTitle">Form / Game Title</label>
-          <input type="text" id="formTitle" placeholder="e.g., ClassQuest RPG UAT" />
+          <input type="text" id="formTitle" placeholder="e.g., ElementFighter UAT" />
         </div>
-        <div class="col">
-          <label for="ownerStudentId">Game Owner Student ID (blocked from answering own form)</label>
+        <div>
+          <label for="appUrl">Target App URL (auto-detected if in PDF)</label>
+          <input type="url" id="appUrl" placeholder="https://..." />
+        </div>
+        <div>
+          <label for="ownerStudentId">Game Owner Student ID (blocked from answering own)</label>
           <input type="text" id="ownerStudentId" placeholder="e.g., 2026-001" />
-        </div>
-        <div class="col">
-          <label for="pdfFile">Choose PDF File</label>
-          <input type="file" id="pdfFile" accept="application/pdf" onchange="handlePdfSelect(event)" />
         </div>
       </div>
 
-      <div id="editorWrap" class="hidden" style="margin-top:1rem;">
-        <div class="pdf-toolbar">
-          <span id="fieldCount" style="font-weight:700;font-size:0.86rem;color:#1e293b;">0 editable field(s) auto-detected</span>
-          <span class="muted">Double-click any box to remove it if not needed.</span>
-          <button class="btn-success" style="margin-left:auto;" onclick="saveFormToSheet()">Save Auto-Editable PDF</button>
+      <div class="row" style="margin-top:0.75rem;">
+        <div class="col">
+          <label for="pdfFile">Upload PDF File to Extract Test Cases</label>
+          <input type="file" id="pdfFile" accept="application/pdf" onchange="extractPdf(event)" />
         </div>
-        <div class="pdf-stage" id="pdfStage"></div>
+        <button class="btn-ghost btn-sm" onclick="addCaseRow()">+ Add Row Manually</button>
+      </div>
+
+      <div id="casesWrap" class="hidden" style="margin-top:1rem;">
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:95px;">ID</th>
+                <th style="width:210px;">Game Module</th>
+                <th>Expected Behavior / Acceptance Criteria</th>
+                <th style="width:55px;">Del</th>
+              </tr>
+            </thead>
+            <tbody id="casesBody"></tbody>
+          </table>
+        </div>
+        <div style="margin-top:0.85rem;">
+          <button class="btn-success" onclick="saveForm()">Save Form for Students</button>
+        </div>
       </div>
     </div>
 
@@ -65,235 +82,206 @@
     <div class="card no-print">
       <h2>2. Saved Classmate Answers (with Tamper Check)</h2>
       <p class="muted">Every submission has a server-side SHA-256 hash. Any manual edit in Google Sheets is flagged as <strong>TAMPERED</strong>.</p>
-      <div class="table-wrap" style="margin-top:0.75rem;">
+      <div class="table-wrap">
         <table>
           <thead>
             <tr>
               <th>Submission</th>
               <th>Form</th>
               <th>Tester ID</th>
+              <th>Pass / Fail</th>
+              <th>Decision</th>
               <th>Integrity</th>
               <th>Submitted</th>
               <th>Action</th>
             </tr>
           </thead>
           <tbody id="subsBody">
-            <tr><td colspan="6" class="muted">Enter your Admin Key and click Refresh Saved Forms &amp; Answers.</td></tr>
+            <tr><td colspan="8" class="muted">Enter your Admin Key and click Refresh Saved Forms &amp; Answers.</td></tr>
           </tbody>
         </table>
       </div>
     </div>
 
-    <!-- Viewer / Print Filled PDF -->
+    <!-- Clean Printable Report View -->
     <div id="viewCard" class="card hidden">
-      <div class="row no-print" style="justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
-        <h2 id="viewTitle" style="margin:0;">Submission Preview</h2>
+      <div class="row no-print" style="justify-content:space-between;align-items:center;margin-bottom:0.75rem;">
+        <h2 id="viewTitle" style="margin:0;">Submission Report</h2>
         <div style="display:flex;gap:0.5rem;">
-          <button class="btn-primary btn-sm" onclick="window.print()">Print / Save as PDF</button>
+          <button class="btn-primary btn-sm" onclick="window.print()">Print / Save PDF</button>
           <button class="btn-ghost btn-sm" onclick="document.getElementById('viewCard').classList.add('hidden')">Close</button>
         </div>
       </div>
-      <div id="viewNotes" class="alert alert-info no-print"></div>
-      <div class="pdf-stage" id="viewStage"></div>
+      <div id="viewBody"></div>
     </div>
   </main>
 
   <script>
     pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
 
-    let pdfBase64 = "";
-    let fields = [];
+    let testCases = [];
     let formsCache = [];
     let subsCache = [];
 
     document.getElementById("adminKey").value = localStorage.getItem("uat_admin_key") || "";
 
-    function showMsg(cls, text) {
-      document.getElementById("statusMsg").innerHTML = `<div class="alert ${cls}">${text}</div>`;
+    function showMsg(cls, html) {
+      document.getElementById("statusMsg").innerHTML = `<div class="alert ${cls}">${html}</div>`;
     }
 
-    function classifyPlaceholder(str) {
-      const s = String(str || "").trim();
-      if (!s) return null;
-      if (/^[☐□Π◻▢]$/.test(s)) return { type: "checkbox", wPct: 2.2, hPct: 2.2 };
-      if (/^(mm\/dd\/yyyy?|Enter\b|e\.g\.,|Notes\.{2,}|Describe\b|Expected vs\.|Select\.{2,}|Printed Name|Sign or Type)/i.test(s)) {
-        const w = Math.min(24, Math.max(11, s.length * 0.72));
-        return { type: "text", wPct: w, hPct: 2.6, placeholder: s };
-      }
-      return null;
-    }
-
-    async function handlePdfSelect(e) {
+    async function extractPdf(e) {
       const file = e.target.files[0];
       if (!file) return;
       if (!document.getElementById("formTitle").value.trim()) {
         document.getElementById("formTitle").value = file.name.replace(/\.pdf$/i, "");
       }
-      showMsg("alert-info", "Scanning PDF and automatically creating editable fields...");
-      const buf = await file.arrayBuffer();
-      const bytes = new Uint8Array(buf);
-      let bin = "";
-      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      pdfBase64 = btoa(bin);
-      fields = [];
+      showMsg("alert-info", "Reading PDF text and extracting test cases...");
 
-      await renderAndAutoDetect(bytes, document.getElementById("pdfStage"));
-      document.getElementById("editorWrap").classList.remove("hidden");
-      showMsg("alert-ok", `Ready! Automatically created <strong>${fields.length}</strong> editable field(s).`);
-    }
+      try {
+        const buf = await file.arrayBuffer();
+        const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+        let fullText = "";
 
-    async function renderAndAutoDetect(pdfBytes, stage) {
-      stage.innerHTML = "";
-      const pdf = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
-      const scale = 1.25;
+        for (let p = 1; p <= pdf.numPages; p++) {
+          const page = await pdf.getPage(p);
+          const tc = await page.getTextContent();
+          // Sort items top-to-bottom, left-to-right
+          const items = tc.items
+            .map(it => ({
+              str: (it.str || "").trim(),
+              x: it.transform[4],
+              y: Math.round(it.transform[5] / 6) * 6
+            }))
+            .filter(it => it.str);
+          items.sort((a, b) => (b.y - a.y) || (a.x - b.x));
 
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const viewport = page.getViewport({ scale });
-        const wrap = document.createElement("div");
-        wrap.className = "pdf-page-wrap";
-        wrap.style.width = viewport.width + "px";
-        wrap.style.height = viewport.height + "px";
+          let curY = null;
+          let line = [];
+          items.forEach(it => {
+            if (curY === null || Math.abs(it.y - curY) > 6) {
+              if (line.length) fullText += line.join(" ") + "\n";
+              curY = it.y;
+              line = [it.str];
+            } else {
+              line.push(it.str);
+            }
+          });
+          if (line.length) fullText += line.join(" ") + "\n";
+        }
 
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-        wrap.appendChild(canvas);
+        // Auto-detect Target App URL
+        const urlMatch = fullText.match(/https?:\/\/[^\s)]+/i);
+        if (urlMatch && !document.getElementById("appUrl").value.trim()) {
+          document.getElementById("appUrl").value = urlMatch[0].replace(/[.,;]+$/, "");
+        }
 
-        // 1) Native AcroForm fields (if the PDF already has fillable boxes)
-        const annots = await page.getAnnotations();
-        let nativeCount = 0;
-        annots.forEach((a, idx) => {
-          if (a.subtype !== "Widget") return;
-          nativeCount++;
-          const rect = viewport.convertToViewportRectangle(a.rect);
-          const left = Math.min(rect[0], rect[2]);
-          const top = Math.min(rect[1], rect[3]);
-          const width = Math.abs(rect[2] - rect[0]);
-          const height = Math.abs(rect[3] - rect[1]);
-          const isCheck = a.checkBox || a.fieldType === "Btn";
-          const f = {
-            id: `p${p}_native_${idx}`,
-            page: p,
-            type: isCheck ? "checkbox" : "text",
-            x: (left / viewport.width) * 100,
-            y: (top / viewport.height) * 100,
-            w: (width / viewport.width) * 100,
-            h: (height / viewport.height) * 100,
-            placeholder: a.fieldName || ""
-          };
-          fields.push(f);
-          mountField(wrap, f, true, null);
-        });
-
-        // Keep flat PDF clean — click anywhere on the PDF to add a text box if needed
-if (nativeCount === 0) {
-  wrap.style.cursor = "text";
-  wrap.addEventListener("click", (ev) => {
-    if (ev.target !== canvas) return;
-    const rect = wrap.getBoundingClientRect();
-    const f = {
-      id: `p${p}_f_${Date.now()}`,
-      page: p,
-      type: "text",
-      x: ((ev.clientX - rect.left) / rect.width) * 100,
-      y: ((ev.clientY - rect.top) / rect.height) * 100,
-      w: 18,
-      h: 2.6,
-      placeholder: ""
-    };
-    fields.push(f);
-    mountField(wrap, f, true, null);
-    updateFieldCount();
-  });
-}
-
-        stage.appendChild(wrap);
-      }
-      updateFieldCount();
-    }
-
-    async function renderStaticWithAnswers(pdfBytes, stage, savedFields, answers) {
-      stage.innerHTML = "";
-      const pdf = await pdfjsLib.getDocument({ data: pdfBytes }).promise;
-      for (let p = 1; p <= pdf.numPages; p++) {
-        const page = await pdf.getPage(p);
-        const viewport = page.getViewport({ scale: 1.25 });
-        const wrap = document.createElement("div");
-        wrap.className = "pdf-page-wrap";
-        wrap.style.width = viewport.width + "px";
-        wrap.style.height = viewport.height + "px";
-
-        const canvas = document.createElement("canvas");
-        canvas.width = viewport.width;
-        canvas.height = viewport.height;
-        await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-        wrap.appendChild(canvas);
-
-        savedFields.filter(f => f.page === p).forEach(f => mountField(wrap, f, false, answers));
-        stage.appendChild(wrap);
+        // Parse UAT-01, UAT-02, ... rows from extracted text
+        const parsed = parseUatCases(fullText);
+        if (parsed.length > 0) {
+          testCases = parsed;
+          showMsg("alert-ok", `Extracted <strong>${parsed.length}</strong> test case(s) into a clean editable table. Review below and click <strong>Save Form for Students</strong>.`);
+        } else {
+          testCases = [{ id: "UAT-01", module: "", criteria: "" }];
+          showMsg("alert-info", "Could not auto-detect UAT-XX rows in this PDF — add or edit rows below manually.");
+        }
+        renderCases();
+        document.getElementById("casesWrap").classList.remove("hidden");
+      } catch (err) {
+        showMsg("alert-err", "Failed to read PDF: " + err.message);
       }
     }
 
-    function mountField(wrap, f, isBuilder, answers) {
-      let el;
-      if (f.type === "checkbox") {
-        el = document.createElement("input");
-        el.type = "checkbox";
-        el.className = "pdf-field pdf-check";
-        el.style.left = f.x + "%";
-        el.style.top = f.y + "%";
-        if (answers && answers[f.id]) el.checked = true;
-        if (!isBuilder) el.disabled = true;
-      } else {
-        el = document.createElement("input");
-        el.type = "text";
-        el.className = "pdf-field";
-        el.style.left = f.x + "%";
-        el.style.top = f.y + "%";
-        el.style.width = f.w + "%";
-        el.style.height = f.h + "%";
-        el.placeholder = f.placeholder || "";
-        if (answers && answers[f.id] !== undefined) el.value = answers[f.id];
-        if (!isBuilder) el.readOnly = true;
+    function parseUatCases(text) {
+      // Stop before Defect Log section
+      const cutoff = text.search(/3\.\s*Defect/i);
+      const body = cutoff > 0 ? text.slice(0, cutoff) : text;
+
+      const regex = /UAT\s*[-–]?\s*(\d{2})/gi;
+      const matches = [...body.matchAll(regex)];
+      const results = [];
+      const seen = new Set();
+
+      for (let i = 0; i < matches.length; i++) {
+        const num = matches[i][1];
+        const id = "UAT-" + num;
+        if (seen.has(id)) continue;
+        seen.add(id);
+
+        const start = matches[i].index + matches[i][0].length;
+        const end = (i + 1 < matches.length) ? matches[i + 1].index : body.length;
+        let chunk = body.slice(start, end)
+          .replace(/Notes\.{2,}/gi, "")
+          .replace(/[☐□Π◻▢\/]+/g, " ")
+          .replace(/UAT Sign-Off Form.*$/gim, "")
+          .replace(/Page \d+ of \d+/gi, "")
+          .replace(/\s+/g, " ")
+          .trim();
+
+        // Split roughly into Module + Expected Criteria
+        let module = chunk;
+        let criteria = "";
+        const verbs = chunk.search(/\b(Entering|Auto-|Defeating|Opening|Equipping|Codex|1x|Challengers|Guild|Header|The game|Players|Verify|Users|Clicking|Should|Allows|Displays)\b/);
+        if (verbs > 2 && verbs < 55) {
+          module = chunk.slice(0, verbs).trim();
+          criteria = chunk.slice(verbs).trim();
+        } else {
+          const words = chunk.split(" ");
+          if (words.length > 4) {
+            module = words.slice(0, 3).join(" ");
+            criteria = words.slice(3).join(" ");
+          }
+        }
+        if (module || criteria) results.push({ id, module, criteria });
       }
-      if (isBuilder) {
-        el.title = "Double-click to remove";
-        el.addEventListener("dblclick", () => {
-          fields = fields.filter(x => x.id !== f.id);
-          el.remove();
-          updateFieldCount();
-        });
-      }
-      wrap.appendChild(el);
+      return results;
     }
 
-    function updateFieldCount() {
-      document.getElementById("fieldCount").textContent = fields.length + " editable field(s) auto-detected";
+    function renderCases() {
+      const tbody = document.getElementById("casesBody");
+      tbody.innerHTML = "";
+      testCases.forEach((tc, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="text" value="${escapeAttr(tc.id)}" onchange="testCases[${idx}].id=this.value" /></td>
+          <td><input type="text" value="${escapeAttr(tc.module)}" onchange="testCases[${idx}].module=this.value" /></td>
+          <td><textarea onchange="testCases[${idx}].criteria=this.value">${escapeHtml(tc.criteria)}</textarea></td>
+          <td style="text-align:center;"><button class="btn-danger btn-sm" onclick="testCases.splice(${idx},1);renderCases();">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
     }
 
-    async function saveFormToSheet() {
+    function addCaseRow() {
+      const n = String(testCases.length + 1).padStart(2, "0");
+      testCases.push({ id: "UAT-" + n, module: "", criteria: "" });
+      renderCases();
+      document.getElementById("casesWrap").classList.remove("hidden");
+    }
+
+    async function saveForm() {
       const adminKey = document.getElementById("adminKey").value.trim();
       const title = document.getElementById("formTitle").value.trim();
+      const appUrl = document.getElementById("appUrl").value.trim();
       const ownerStudentId = document.getElementById("ownerStudentId").value.trim().toUpperCase();
+      const cleaned = testCases.filter(c => c.id.trim() && (c.module.trim() || c.criteria.trim()));
+
       if (!UAT_API_URL || UAT_API_URL.includes("PASTE_YOUR")) return showMsg("alert-err", "Please set UAT_API_URL in config.js first.");
       if (!adminKey) return showMsg("alert-err", "Enter your Admin Key.");
-      if (!title || !ownerStudentId || !pdfBase64) return showMsg("alert-err", "Fill title, Owner Student ID, and choose a PDF.");
+      if (!title || !ownerStudentId || cleaned.length === 0) return showMsg("alert-err", "Fill title, Owner Student ID, and at least one test case.");
 
       localStorage.setItem("uat_admin_key", adminKey);
-      showMsg("alert-info", "Saving PDF & editable fields to Google Drive/Sheets...");
+      showMsg("alert-info", "Saving form to Google Sheets...");
       try {
         const res = await fetch(UAT_API_URL, {
           method: "POST",
-          body: JSON.stringify({ action: "uploadPdfForm", adminKey, title, ownerStudentId, pdfBase64, fields })
+          body: JSON.stringify({ action: "createForm", adminKey, title, appUrl, ownerStudentId, testCases: cleaned })
         });
         const data = await res.json();
         if (!data.ok) return showMsg("alert-err", data.error);
-        showMsg("alert-ok", `Saved! Form ID: <strong>${data.formId}</strong> (${data.autoFieldCount} editable fields ready for students).`);
+        showMsg("alert-ok", `Saved! Form ID: <strong>${data.formId}</strong> (${data.count} test cases ready for students).`);
         loadAdminData();
       } catch (err) {
-        showMsg("alert-err", "Upload failed: " + err.message);
+        showMsg("alert-err", "Save failed: " + err.message);
       }
     }
 
@@ -311,7 +299,7 @@ if (nativeCount === 0) {
         formsCache = data.forms || [];
         subsCache = data.submissions || [];
         renderSubs();
-        showMsg("alert-ok", `Loaded ${formsCache.length} PDF form(s) and ${subsCache.length} submission(s).`);
+        showMsg("alert-ok", `Loaded ${formsCache.length} form(s) and ${subsCache.length} submission(s).`);
       } catch (err) {
         showMsg("alert-err", "Load failed: " + err.message);
       }
@@ -320,8 +308,8 @@ if (nativeCount === 0) {
     function renderSubs() {
       const tbody = document.getElementById("subsBody");
       tbody.innerHTML = "";
-      if (subsCache.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="6" class="muted">No student answers submitted yet.</td></tr>`;
+      if (!subsCache.length) {
+        tbody.innerHTML = `<tr><td colspan="8" class="muted">No student answers submitted yet.</td></tr>`;
         return;
       }
       subsCache.forEach((s, idx) => {
@@ -331,37 +319,69 @@ if (nativeCount === 0) {
           : `<span class="badge badge-done">✓ Verified</span>`;
         const tr = document.createElement("tr");
         tr.innerHTML = `
-          <td><code>${s.submissionId}</code></td>
-          <td>${f ? f.title : s.formId}</td>
-          <td><strong>${s.testerStudentId}</strong></td>
+          <td><code>${escapeHtml(s.submissionId)}</code></td>
+          <td>${escapeHtml(f ? f.title : s.formId)}</td>
+          <td><strong>${escapeHtml(s.testerStudentId)}</strong></td>
+          <td>${s.passCount} Pass / ${s.failCount} Fail</td>
+          <td>${escapeHtml(s.acceptanceStatus || "-")}</td>
           <td>${integrity}</td>
           <td class="muted">${new Date(s.submittedAt).toLocaleString()}</td>
-          <td><button class="btn-primary btn-sm" onclick="viewSubmission(${idx})">View / Print PDF</button></td>
+          <td><button class="btn-primary btn-sm" onclick="viewSubmission(${idx})">View / Print</button></td>
         `;
         tbody.appendChild(tr);
       });
     }
 
-    async function viewSubmission(idx) {
+    function viewSubmission(idx) {
       const s = subsCache[idx];
-      const adminKey = document.getElementById("adminKey").value.trim();
-      showMsg("alert-info", "Loading filled PDF...");
-      const res = await fetch(UAT_API_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "adminOpenForm", adminKey, formId: s.formId })
-      });
-      const data = await res.json();
-      if (!data.ok) return showMsg("alert-err", data.error);
+      const f = formsCache.find(x => x.formId === s.formId);
+      const p = s.payload || {};
+      const rows = (p.results || []).map(r => `
+        <tr>
+          <td><strong>${escapeHtml(r.id)}</strong></td>
+          <td>${escapeHtml(r.module)}</td>
+          <td><span class="badge ${r.status === 'Pass' ? 'badge-done' : 'badge-fail'}">${escapeHtml(r.status)}</span></td>
+          <td>${escapeHtml(r.notes || "")}</td>
+        </tr>
+      `).join("");
 
-      const raw = atob(data.form.pdfBase64);
-      const bytes = new Uint8Array(raw.length);
-      for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+      const defects = (p.defects || []).map(d => `
+        <tr>
+          <td>${escapeHtml(d.refId)}</td>
+          <td>${escapeHtml(d.severity)}</td>
+          <td>${escapeHtml(d.description)}</td>
+          <td>${escapeHtml(d.expectedVsActual)}</td>
+        </tr>
+      `).join("");
 
-      document.getElementById("viewTitle").textContent = `${data.form.title} — Answered by ${s.testerStudentId}`;
-      document.getElementById("viewNotes").textContent = s.notes ? ("Student Notes: " + s.notes) : "No extra notes submitted.";
+      document.getElementById("viewTitle").textContent = `${f ? f.title : s.formId} — Tested by ${s.testerStudentId}`;
+      document.getElementById("viewBody").innerHTML = `
+        <div class="grid-3" style="margin-bottom:0.75rem;">
+          <div><strong>Tester Name:</strong> ${escapeHtml(p.testerName || "-")}</div>
+          <div><strong>Date:</strong> ${escapeHtml(p.testDate || "-")}</div>
+          <div><strong>Build:</strong> ${escapeHtml(p.buildVersion || "-")}</div>
+          <div><strong>Device / Browser:</strong> ${escapeHtml(p.deviceBrowser || "-")}</div>
+          <div><strong>Network:</strong> ${escapeHtml(p.networkCondition || "-")}</div>
+          <div><strong>Decision:</strong> ${escapeHtml(s.acceptanceStatus || "-")}</div>
+        </div>
+        <h3>Functional Test Results</h3>
+        <div class="table-wrap"><table><thead><tr><th>ID</th><th>Module</th><th>Outcome</th><th>Notes</th></tr></thead><tbody>${rows}</tbody></table></div>
+        ${defects ? `<h3>Defect Log</h3><div class="table-wrap"><table><thead><tr><th>Ref ID</th><th>Severity</th><th>Description</th><th>Expected vs Actual</th></tr></thead><tbody>${defects}</tbody></table></div>` : ""}
+        <h3>Overall Feedback</h3>
+        <p><strong>Onboarding &amp; Clarity:</strong> ${escapeHtml(p.feedback?.onboarding || "-")}</p>
+        <p><strong>Pacing &amp; Balance:</strong> ${escapeHtml(p.feedback?.pacing || "-")}</p>
+        <p><strong>Performance:</strong> ${escapeHtml(p.feedback?.performance || "-")}</p>
+        <p><strong>Signature:</strong> ${escapeHtml(p.signature || "-")}</p>
+      `;
       document.getElementById("viewCard").classList.remove("hidden");
-      await renderStaticWithAnswers(bytes, document.getElementById("viewStage"), data.form.fields || [], s.answers);
       document.getElementById("viewCard").scrollIntoView({ behavior: "smooth" });
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/`/g, "&#96;");
     }
   </script>
 </body>
