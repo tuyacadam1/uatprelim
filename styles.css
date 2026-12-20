@@ -25,7 +25,7 @@ header {
   padding: 1.15rem 1.5rem;
 }
 header .inner {
-  max-width: 1050px;
+  max-width: 1080px;
   margin: 0 auto;
   display: flex;
   justify-content: space-between;
@@ -36,7 +36,7 @@ header .inner {
 header h1 { margin: 0; font-size: 1.25rem; }
 header p { margin: 0.15rem 0 0; color: #cbd5e1; font-size: 0.88rem; }
 .wrap {
-  max-width: 1050px;
+  max-width: 1080px;
   margin: 1.5rem auto 3rem;
   padding: 0 1rem;
 }
@@ -116,7 +116,6 @@ button {
 .badge-open { background: #dbeafe; color: #1e40af; }
 .badge-own { background: #fef3c7; color: #92400e; }
 
-/* PDF Editable Overlay Viewer */
 .pdf-toolbar {
   display: flex;
   flex-wrap: wrap;
@@ -149,31 +148,45 @@ button {
 }
 .pdf-field {
   position: absolute;
-  border: 1.5px dashed rgba(37, 99, 235, 0.75);
-  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(37, 99, 235, 0.55);
+  background: rgba(255, 255, 255, 0.94);
   color: #0f172a;
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12px;
   padding: 2px 4px;
   line-height: 1.2;
   outline: none;
+  border-radius: 3px;
 }
 .pdf-field:focus {
-  border-style: solid;
-  border-color: var(--primary);
+  border: 1.5px solid var(--primary);
   background: #fff;
+  z-index: 10;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
 }
 .pdf-field-student {
-  border: 1.5px solid rgba(37, 99, 235, 0.55);
-  background: rgba(239, 246, 255, 0.82);
+  border: 1px solid rgba(37, 99, 235, 0.45);
+  background: rgba(239, 246, 255, 0.92);
 }
 .pdf-check {
-  width: 20px;
-  height: 20px;
+  width: 17px;
+  height: 17px;
   cursor: pointer;
   accent-color: var(--primary);
+  padding: 0;
+  margin: 0;
 }
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-size: 0.86rem; }
 th, td { border: 1px solid var(--border); padding: 0.55rem 0.65rem; text-align: left; vertical-align: top; }
 th { background: #f8fafc; font-weight: 700; }
+
+@media print {
+  header, .no-print { display: none !important; }
+  body { background: #fff; }
+  .wrap { max-width: 100%; margin: 0; padding: 0; }
+  .card { border: none; box-shadow: none; padding: 0; margin: 0; }
+  .pdf-stage { background: #fff; padding: 0; }
+  .pdf-page-wrap { box-shadow: none; page-break-after: always; }
+  .pdf-field { border-color: transparent; background: rgba(255,255,255,0.85); }
+}
