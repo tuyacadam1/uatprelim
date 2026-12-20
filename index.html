@@ -1,1 +1,563 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UAT Admin Dashboard & AI Feedback — ClassQuest RPG</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <div class="header-inner">
+      <div>
+        <h1>UAT Admin Portal — Upload, Assign &amp; AI Summary</h1>
+        <p>Manage student User Acceptance Testing forms, enforce anti-tampering rules, and review feedback.</p>
+      </div>
+      <span class="badge badge-info">Instructor / Admin View</span>
+    </div>
+  </header>
 
+  <main class="container">
+    <!-- Connection Bar -->
+    <div class="card">
+      <div class="grid-3">
+        <div>
+          <label for="scriptUrl">Google Apps Script Web App URL</label>
+          <input type="url" id="scriptUrl" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div>
+          <label for="adminKey">Admin Key (from <code>code.gs</code> Script Properties)</label>
+          <input type="password" id="adminKey" placeholder="Enter your ADMIN_KEY" />
+        </div>
+        <div style="display:flex;align-items:flex-end;gap:0.5rem;">
+          <button class="btn btn-primary" onclick="saveConnection()">Save &amp; Sync</button>
+          <button class="btn btn-secondary" onclick="testPing()">Test Link</button>
+        </div>
+      </div>
+      <div id="connMsg" class="mt-1 muted">Not connected yet. Enter your deployed Apps Script URL and Admin Key.</div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="switchTab('upload', this)">1. Upload / Create UAT Form</button>
+      <button class="tab-btn" onclick="switchTab('forms', this)">2. Manage Forms &amp; Student Links</button>
+      <button class="tab-btn" onclick="switchTab('summary', this)">3. Submissions &amp; AI Feedback</button>
+    </div>
+
+    <!-- TAB 1: UPLOAD / CREATE -->
+    <section id="tab-upload" class="card">
+      <h2>Upload or Configure UAT Form</h2>
+      <p class="subtitle">Pre-loaded with the <strong>ClassQuest RPG</strong> test cases (UAT-01 to UAT-10). You can also upload a JSON template file or edit test cases directly.</p>
+
+      <div id="uploadAlert"></div>
+
+      <div class="grid-2">
+        <div>
+          <label for="formTitle">UAT Form / Game Title</label>
+          <input type="text" id="formTitle" value="User Acceptance Testing (UAT) Form - ClassQuest RPG" />
+        </div>
+        <div>
+          <label for="appUrl">Target Application URL</label>
+          <input type="url" id="appUrl" value="https://rpgwithme2.2107209.workers.dev" />
+        </div>
+        <div>
+          <label for="ownerStudentId">Game Owner Student ID (Blocked from Answering Own Game)</label>
+          <input type="text" id="ownerStudentId" placeholder="e.g., 2026-001" />
+        </div>
+        <div>
+          <label for="jsonUpload">Optional: Import UAT JSON File</label>
+          <input type="file" id="jsonUpload" accept=".json" onchange="handleJsonImport(event)" />
+        </div>
+      </div>
+
+      <div class="mt-2">
+        <label for="assignedTesters">Assigned Tester Student IDs (comma or newline separated — only these IDs can answer)</label>
+        <textarea id="assignedTesters" placeholder="2026-002, 2026-003, 2026-004"></textarea>
+        <div class="muted">Security note: The backend automatically strips the Owner Student ID from this list and blocks duplicate submissions.</div>
+      </div>
+
+      <div class="mt-2">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:0.5rem;">
+          <h3 style="margin:0;font-size:1rem;">Functional Test Cases (<span id="tcCount">0</span>)</h3>
+          <button class="btn btn-secondary btn-sm" onclick="addTestCaseRow()">+ Add Test Case</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th style="width:95px;">ID</th>
+                <th style="width:200px;">Game Module</th>
+                <th>Expected Behavior / Acceptance Criteria</th>
+                <th style="width:65px;">Remove</th>
+              </tr>
+            </thead>
+            <tbody id="tcBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn btn-primary" onclick="publishForm()">Publish UAT Form to Spreadsheet</button>
+        <button class="btn btn-secondary" onclick="exportTemplateJson()">Download JSON Backup</button>
+      </div>
+    </section>
+
+    <!-- TAB 2: MANAGE FORMS -->
+    <section id="tab-forms" class="card hidden">
+      <h2>Published UAT Forms &amp; Shareable Links</h2>
+      <p class="subtitle">Share the generated <code>student.html</code> link with your assigned testers.</p>
+      <div class="actions" style="margin-top:0;margin-bottom:1rem;">
+        <button class="btn btn-secondary btn-sm" onclick="loadForms()">Refresh Forms</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Form ID</th>
+              <th>Title</th>
+              <th>Owner (Blocked)</th>
+              <th>Assigned Testers</th>
+              <th>Test Cases</th>
+              <th>Student Link</th>
+            </tr>
+          </thead>
+          <tbody id="formsTableBody">
+            <tr><td colspan="6" class="muted">No forms loaded yet. Connect above and click Refresh Forms.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- TAB 3: SUBMISSIONS & AI SUMMARY -->
+    <section id="tab-summary" class="card hidden">
+      <h2>Student Submissions &amp; AI Overall Feedback</h2>
+      <p class="subtitle">Select a UAT form to inspect responses, calculate acceptance metrics, and generate an overall AI feedback summary.</p>
+
+      <div class="grid-3" style="align-items:end;">
+        <div>
+          <label for="summaryFormSelect">Select UAT Form</label>
+          <select id="summaryFormSelect"></select>
+        </div>
+        <div style="display:flex;gap:0.5rem;flex-wrap:wrap;">
+          <button class="btn btn-primary" onclick="loadSubmissions()">Load Submissions</button>
+          <button class="btn btn-success" onclick="generateSmartSummary()">Generate Instant Summary</button>
+          <button class="btn btn-secondary" onclick="generateGeminiSummary()">Gemini AI Summary</button>
+        </div>
+      </div>
+
+      <div id="summaryAlert" class="mt-2"></div>
+
+      <div class="grid-3 mt-2" id="kpiGrid">
+        <div class="stat-card"><div class="stat-label">Total Testers</div><div class="stat-value" id="kpiTesters">0</div></div>
+        <div class="stat-card"><div class="stat-label">Overall Pass Rate</div><div class="stat-value" id="kpiPassRate">0%</div></div>
+        <div class="stat-card"><div class="stat-label">Total Defects Logged</div><div class="stat-value" id="kpiDefects">0</div></div>
+      </div>
+
+      <div class="mt-2">
+        <h3 style="margin:0 0 0.4rem;font-size:1rem;">AI Summary &amp; Overall Feedback</h3>
+        <div id="aiSummaryBox" class="summary-box">Load submissions and click "Generate Instant Summary" (works offline, no API key needed) or "Gemini AI Summary" (uses your server-side GEMINI_API_KEY in code.gs).</div>
+      </div>
+
+      <div class="mt-2">
+        <h3 style="margin:0 0 0.4rem;font-size:1rem;">Individual Submissions</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Submission ID</th>
+                <th>Student ID</th>
+                <th>Tester Name</th>
+                <th>Pass / Fail</th>
+                <th>Defects</th>
+                <th>Decision</th>
+                <th>Submitted At</th>
+              </tr>
+            </thead>
+            <tbody id="subsTableBody">
+              <tr><td colspan="7" class="muted">No submissions loaded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const DEFAULT_TEST_CASES = [
+      { id: "UAT-01", module: "Student ID & PIN Login", criteria: "Entering a valid Student ID (e.g., 2026-001) and PIN logs into the Torii Arena; invalid credentials display clear error feedback without crashing." },
+      { id: "UAT-02", module: "Torii Arena & Floor Progression", criteria: "Auto-battle runs smoothly across floors (e.g., F53 Divine 3.4%), floor selector arrows/dropdown work, and Pause/Resume toggles combat accurately." },
+      { id: "UAT-03", module: "Auto-Clear & Loot Drops", criteria: "Defeating floor enemies awards EXP, Gacha Pts, and gear drops (e.g., [Epic] Mythic Relic) with accurate notification banners and CP updates." },
+      { id: "UAT-04", module: "Student Tasks Integration", criteria: "Opening the Tasks modal displays assigned student tasks, and task completion properly awards in-game points or progression rewards." },
+      { id: "UAT-05", module: "Hero, Equipment & Stats", criteria: "Equipping gear across all 5 slots (Crown, Plate, Greaves, Blade, Relic), switching heroes, and leveling STR/AGI/VIT/INT recalculate total CP accurately." },
+      { id: "UAT-06", module: "Codex, Bag & Ranks", criteria: "Codex tracks unlocked heroes/items (e.g., 56/56), Bag manages inventory items cleanly, and Ranks displays accurate player standings." },
+      { id: "UAT-07", module: "Hero Summon Gate (Gacha)", criteria: "1x (5 Pts), 5x (22 Pts), and 10x (40 Pts) pulls deduct Gacha Pts accurately, award heroes, and increment Epic (10), Leg (25), Secret (50), and Divine (100) pity counters." },
+      { id: "UAT-08", module: "Global 3v3 PvP Arena", criteria: "Challengers list, Daily Rank, and 3v3 Squad tabs load; fighting opponents applies Anti-Tie PvP Rules (Win +10 / Loss -5 Net Pts) and updates W-L records." },
+      { id: "UAT-09", module: "Guild Hall & Weekend War", criteria: "Guild creation/joining, Guild Owner Settings (photo upload, name, motto save), member point contributions, and Weekend War countdown timers function properly." },
+      { id: "UAT-10", module: "Cloud Sync & BGM Controls", criteria: "Header Sync indicator persists progress across browser reloads without data loss, and BGM ON/OFF toggles audio reliably." }
+    ];
+
+    let testCases = JSON.parse(JSON.stringify(DEFAULT_TEST_CASES));
+    let currentSubs = [];
+
+    // Restore connection settings from localStorage
+    document.getElementById("scriptUrl").value = localStorage.getItem("uat_script_url") || "";
+    document.getElementById("adminKey").value = localStorage.getItem("uat_admin_key") || "";
+
+    function getConn() {
+      return {
+        url: document.getElementById("scriptUrl").value.trim(),
+        key: document.getElementById("adminKey").value.trim()
+      };
+    }
+
+    function saveConnection() {
+      const { url, key } = getConn();
+      localStorage.setItem("uat_script_url", url);
+      localStorage.setItem("uat_admin_key", key);
+      document.getElementById("connMsg").textContent = "Saved locally. Testing connection...";
+      loadForms();
+    }
+
+    async function testPing() {
+      const { url } = getConn();
+      if (!url) return alert("Please enter the Apps Script Web App URL.");
+      try {
+        const res = await fetch(url + "?action=ping");
+        const data = await res.json();
+        document.getElementById("connMsg").textContent = data.ok ? "Connected: " + data.message : "Error: " + data.error;
+      } catch (e) {
+        document.getElementById("connMsg").textContent = "Connection failed: " + e.message;
+      }
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll(".tab-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      ["upload", "forms", "summary"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("hidden", t !== name);
+      });
+      if (name === "forms" || name === "summary") {
+        if (getConn().url && getConn().key) loadForms();
+      }
+    }
+
+    function renderTestCases() {
+      const tbody = document.getElementById("tcBody");
+      tbody.innerHTML = "";
+      testCases.forEach((tc, idx) => {
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><input type="text" value="${escapeAttr(tc.id)}" onchange="testCases[${idx}].id=this.value" /></td>
+          <td><input type="text" value="${escapeAttr(tc.module)}" onchange="testCases[${idx}].module=this.value" /></td>
+          <td><textarea onchange="testCases[${idx}].criteria=this.value">${escapeHtml(tc.criteria)}</textarea></td>
+          <td style="text-align:center;"><button class="btn btn-danger btn-sm" onclick="removeTestCase(${idx})">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+      document.getElementById("tcCount").textContent = testCases.length;
+    }
+
+    function addTestCaseRow() {
+      const num = String(testCases.length + 1).padStart(2, "0");
+      testCases.push({ id: "UAT-" + num, module: "", criteria: "" });
+      renderTestCases();
+    }
+
+    function removeTestCase(idx) {
+      testCases.splice(idx, 1);
+      renderTestCases();
+    }
+
+    function handleJsonImport(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          if (parsed.title) document.getElementById("formTitle").value = parsed.title;
+          if (parsed.appUrl) document.getElementById("appUrl").value = parsed.appUrl;
+          if (parsed.ownerStudentId) document.getElementById("ownerStudentId").value = parsed.ownerStudentId;
+          if (Array.isArray(parsed.assignedTesters)) document.getElementById("assignedTesters").value = parsed.assignedTesters.join(", ");
+          if (Array.isArray(parsed.testCases)) {
+            testCases = parsed.testCases;
+            renderTestCases();
+          }
+          showAlert("uploadAlert", "alert-success", "Imported JSON template successfully.");
+        } catch (err) {
+          showAlert("uploadAlert", "alert-error", "Invalid JSON file: " + err.message);
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function exportTemplateJson() {
+      const payload = {
+        title: document.getElementById("formTitle").value.trim(),
+        appUrl: document.getElementById("appUrl").value.trim(),
+        ownerStudentId: document.getElementById("ownerStudentId").value.trim(),
+        assignedTesters: parseTesters(),
+        testCases
+      };
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "uat-form-template.json";
+      a.click();
+    }
+
+    function parseTesters() {
+      return document.getElementById("assignedTesters").value
+        .split(/[\n,;]+/)
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+    }
+
+    async function publishForm() {
+      const { url, key } = getConn();
+      if (!url || !key) return showAlert("uploadAlert", "alert-error", "Please enter your Apps Script URL and Admin Key at the top first.");
+
+      const ownerStudentId = document.getElementById("ownerStudentId").value.trim().toUpperCase();
+      if (!ownerStudentId) return showAlert("uploadAlert", "alert-error", "Please specify the Game Owner Student ID so they cannot test their own game.");
+
+      const assignedTesters = parseTesters();
+      const cleaned = testCases.filter(tc => tc.id.trim() && tc.module.trim() && tc.criteria.trim());
+      if (cleaned.length === 0) return showAlert("uploadAlert", "alert-error", "Add at least one complete test case.");
+
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({
+            action: "createForm",
+            adminKey: key,
+            form: {
+              title: document.getElementById("formTitle").value.trim(),
+              appUrl: document.getElementById("appUrl").value.trim(),
+              ownerStudentId,
+              assignedTesters,
+              testCases: cleaned
+            }
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) return showAlert("uploadAlert", "alert-error", data.error);
+
+        const base = window.location.href.replace(/index\.html.*$/i, "").replace(/\/$/, "");
+        const shareUrl = `${base}/student.html?formId=${encodeURIComponent(data.formId)}&api=${encodeURIComponent(url)}`;
+        showAlert("uploadAlert", "alert-success", `Published! Form ID: <strong>${escapeHtml(data.formId)}</strong> (${data.assignedCount} assigned testers; owner ${escapeHtml(data.ownerStudentId)} blocked).<br>Student Link: <code>${escapeHtml(shareUrl)}</code>`);
+      } catch (err) {
+        showAlert("uploadAlert", "alert-error", "Publish failed: " + err.message);
+      }
+    }
+
+    async function loadForms() {
+      const { url, key } = getConn();
+      if (!url || !key) return;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({ action: "listFormsAdmin", adminKey: key })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          document.getElementById("connMsg").textContent = "Auth/Load Error: " + data.error;
+          return;
+        }
+        document.getElementById("connMsg").textContent = `Synced ${data.forms.length} UAT form(s) from Google Sheets.`;
+
+        const tbody = document.getElementById("formsTableBody");
+        const sel = document.getElementById("summaryFormSelect");
+        tbody.innerHTML = "";
+        sel.innerHTML = "";
+
+        if (data.forms.length === 0) {
+          tbody.innerHTML = `<tr><td colspan="6" class="muted">No UAT forms published yet.</td></tr>`;
+          return;
+        }
+
+        const base = window.location.href.replace(/index\.html.*$/i, "").replace(/\/$/, "");
+        data.forms.forEach(f => {
+          const link = `${base}/student.html?formId=${encodeURIComponent(f.formId)}&api=${encodeURIComponent(url)}`;
+          const tr = document.createElement("tr");
+          tr.innerHTML = `
+            <td><code>${escapeHtml(f.formId)}</code></td>
+            <td><strong>${escapeHtml(f.title)}</strong></td>
+            <td><span class="badge badge-warn">${escapeHtml(f.ownerStudentId)}</span></td>
+            <td>${escapeHtml(f.assignedTesters.join(", ") || "Open (except owner)")}</td>
+            <td>${f.testCaseCount}</td>
+            <td><button class="btn btn-secondary btn-sm" onclick="copyText('${escapeAttr(link)}')">Copy Link</button></td>
+          `;
+          tbody.appendChild(tr);
+
+          const opt = document.createElement("option");
+          opt.value = f.formId;
+          opt.textContent = `${f.formId} — ${f.title}`;
+          sel.appendChild(opt);
+        });
+      } catch (err) {
+        document.getElementById("connMsg").textContent = "Error loading forms: " + err.message;
+      }
+    }
+
+    async function loadSubmissions() {
+      const { url, key } = getConn();
+      const formId = document.getElementById("summaryFormSelect").value;
+      if (!formId) return;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({ action: "listSubmissions", adminKey: key, formId })
+        });
+        const data = await res.json();
+        if (!data.ok) return showAlert("summaryAlert", "alert-error", data.error);
+
+        currentSubs = data.submissions || [];
+        renderSubmissions();
+        showAlert("summaryAlert", "alert-info", `Loaded ${currentSubs.length} submission(s).`);
+      } catch (err) {
+        showAlert("summaryAlert", "alert-error", "Failed to load submissions: " + err.message);
+      }
+    }
+
+    function renderSubmissions() {
+      const tbody = document.getElementById("subsTableBody");
+      tbody.innerHTML = "";
+
+      let totalPass = 0, totalFail = 0, totalDefects = 0;
+      currentSubs.forEach(s => {
+        totalPass += s.passCount;
+        totalFail += s.failCount;
+        totalDefects += s.defectCount;
+
+        const badgeClass = s.acceptanceStatus === "Approved for Release" ? "badge-pass" :
+          s.acceptanceStatus === "Conditionally Approved" ? "badge-warn" : "badge-fail";
+        const tr = document.createElement("tr");
+        tr.innerHTML = `
+          <td><code>${escapeHtml(s.submissionId)}</code></td>
+          <td><strong>${escapeHtml(s.testerId)}</strong></td>
+          <td>${escapeHtml(s.testerName)}</td>
+          <td>${s.passCount} Pass / ${s.failCount} Fail</td>
+          <td>${s.defectCount}</td>
+          <td><span class="badge ${badgeClass}">${escapeHtml(s.acceptanceStatus)}</span></td>
+          <td class="muted">${new Date(s.submittedAt).toLocaleString()}</td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      if (currentSubs.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="7" class="muted">No student submissions yet for this form.</td></tr>`;
+      }
+
+      const totalTests = totalPass + totalFail;
+      const rate = totalTests ? Math.round((totalPass / totalTests) * 100) : 0;
+      document.getElementById("kpiTesters").textContent = currentSubs.length;
+      document.getElementById("kpiPassRate").textContent = rate + "%";
+      document.getElementById("kpiDefects").textContent = totalDefects;
+    }
+
+    function generateSmartSummary() {
+      if (currentSubs.length === 0) {
+        return showAlert("summaryAlert", "alert-warn", "Load submissions first before generating a summary.");
+      }
+
+      let totalPass = 0, totalFail = 0;
+      const moduleFails = {};
+      const severityCounts = { Critical: 0, Major: 0, Minor: 0, Enhancement: 0 };
+      const decisions = {};
+      const onboardingNotes = [], pacingNotes = [], perfNotes = [];
+
+      currentSubs.forEach(s => {
+        totalPass += s.passCount;
+        totalFail += s.failCount;
+        decisions[s.acceptanceStatus] = (decisions[s.acceptanceStatus] || 0) + 1;
+
+        (s.results || []).forEach(r => {
+          if (r.status === "Fail") {
+            const key = `${r.id} (${r.module || "Module"})`;
+            moduleFails[key] = (moduleFails[key] || 0) + 1;
+          }
+        });
+
+        (s.defects || []).forEach(d => {
+          if (severityCounts[d.severity] !== undefined) severityCounts[d.severity]++;
+        });
+
+        if (s.feedback?.onboarding) onboardingNotes.push(`- ${s.testerId}: ${s.feedback.onboarding}`);
+        if (s.feedback?.pacing) pacingNotes.push(`- ${s.testerId}: ${s.feedback.pacing}`);
+        if (s.feedback?.performance) perfNotes.push(`- ${s.testerId}: ${s.feedback.performance}`);
+      });
+
+      const totalChecks = totalPass + totalFail;
+      const passRate = totalChecks ? Math.round((totalPass / totalChecks) * 100) : 0;
+      const topFails = Object.entries(moduleFails).sort((a, b) => b[1] - a[1]);
+
+      let recommendation = "Approved for Release — majority of test cases passed with no critical blockers.";
+      if (severityCounts.Critical > 0 || passRate < 70) {
+        recommendation = "Rejected / Re-Test Required — critical defects or low pass rate detected. Fix blockers and run a re-test.";
+      } else if (severityCounts.Major > 0 || passRate < 90) {
+        recommendation = "Conditionally Approved — address logged major/minor defects in the next patch cycle.";
+      }
+
+      const lines = [
+        `OVERALL UAT SUMMARY (${currentSubs.length} Student Tester${currentSubs.length > 1 ? "s" : ""})`,
+        `========================================`,
+        `Pass Rate: ${passRate}% (${totalPass} Pass / ${totalFail} Fail)`,
+        `Suggested Decision: ${recommendation}`,
+        `Tester Decisions: ${Object.entries(decisions).map(([k, v]) => `${k}: ${v}`).join(" | ")}`,
+        `Defect Severity Breakdown: Critical (${severityCounts.Critical}), Major (${severityCounts.Major}), Minor (${severityCounts.Minor}), Enhancement (${severityCounts.Enhancement})`,
+        ``,
+        `Top Failing Test Cases:`,
+        topFails.length ? topFails.map(([k, v]) => `  • ${k}: failed ${v}x`).join("\n") : "  • None — all executed test cases passed!",
+        ``,
+        `Usability & Feedback Highlights:`,
+        `  [Onboarding & Clarity]`,
+        onboardingNotes.length ? onboardingNotes.map(n => "  " + n).join("\n") : "  - No notes provided.",
+        `  [Pacing & Game Balance]`,
+        pacingNotes.length ? pacingNotes.map(n => "  " + n).join("\n") : "  - No notes provided.",
+        `  [Performance & Responsiveness]`,
+        perfNotes.length ? perfNotes.map(n => "  " + n).join("\n") : "  - No notes provided."
+      ];
+
+      document.getElementById("aiSummaryBox").textContent = lines.join("\n");
+    }
+
+    async function generateGeminiSummary() {
+      const { url, key } = getConn();
+      const formId = document.getElementById("summaryFormSelect").value;
+      if (!formId) return showAlert("summaryAlert", "alert-warn", "Select a form first.");
+
+      document.getElementById("aiSummaryBox").textContent = "Generating AI summary via Gemini API (server-side code.gs)...";
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({ action: "generateAISummary", adminKey: key, formId })
+        });
+        const data = await res.json();
+        if (!data.ok) {
+          document.getElementById("aiSummaryBox").textContent = "Gemini Summary unavailable: " + data.error;
+          return;
+        }
+        document.getElementById("aiSummaryBox").textContent = data.summary;
+      } catch (err) {
+        document.getElementById("aiSummaryBox").textContent = "Error calling Gemini summary: " + err.message;
+      }
+    }
+
+    function showAlert(id, cls, html) {
+      document.getElementById(id).innerHTML = `<div class="alert ${cls}">${html}</div>`;
+    }
+
+    function copyText(txt) {
+      navigator.clipboard.writeText(txt).then(() => alert("Student link copied to clipboard!"));
+    }
+
+    function escapeHtml(s) {
+      return String(s || "").replace(/[&<>"']/g, m => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
+    }
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/`/g, "&#96;");
+    }
+
+    renderTestCases();
+  </script>
+</body>
+</html>
