@@ -148,25 +148,24 @@ button {
 }
 .pdf-field {
   position: absolute;
-  border: 1px solid rgba(37, 99, 235, 0.55);
-  background: rgba(255, 255, 255, 0.94);
+  border: 1px dashed rgba(37, 99, 235, 0.45);
+  background: transparent;
   color: #0f172a;
   font-family: inherit;
   font-size: 12px;
-  padding: 2px 4px;
+  padding: 1px 3px;
   line-height: 1.2;
   outline: none;
-  border-radius: 3px;
+  border-radius: 2px;
 }
 .pdf-field:focus {
   border: 1.5px solid var(--primary);
-  background: #fff;
+  background: rgba(255, 255, 255, 0.9);
   z-index: 10;
-  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.18);
 }
 .pdf-field-student {
-  border: 1px solid rgba(37, 99, 235, 0.45);
-  background: rgba(239, 246, 255, 0.92);
+  border: 1px dashed rgba(37, 99, 235, 0.35);
+  background: transparent;
 }
 .pdf-check {
   width: 17px;
